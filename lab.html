@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LabConnect IQ | Gestión Pro</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <script src="https://www.gstatic.com/firebasejs/9.1.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.1/firebase-firestore-compat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+    <style>
+        :root { 
+            --primary: #002d5a; 
+            --accent: #00d2ff; 
+            --bg: #f0f2f5; 
+            --sidebar-w: 260px;
+        }
+        body { background-color: var(--bg); font-family: 'Inter', system-ui, sans-serif; overflow-x: hidden; }
+        
+        /* Login Moderno */
+        .auth-container { max-width: 400px; margin: 80px auto; background: white; border-radius: 24px; box-shadow: 0 20px 40px rgba(0,0,0,0.1); padding: 40px; }
+        
+        /* Sidebar Responsiva */
+        .sidebar { 
+            width: var(--sidebar-w); height: 100vh; position: fixed; 
+            background: var(--primary); color: white; padding: 20px; 
+            transition: 0.3s; z-index: 1050; 
+        }
+        .main-content { margin-left: var(--sidebar-w); padding: 30px; transition: 0.3s; }
+        
+        /* Ajustes para Celular */
+        @media (max-width: 768px) {
+            .sidebar { margin-left: calc(-1 * var(--sidebar-w)); }
+            .sidebar.active { margin-left: 0; }
+            .main-content { margin-left: 0; }
+        }
+
+        .nav-link { 
+            color: rgba(255,255,255,0.7); margin-bottom: 8px; 
+            border-radius: 12px; padding: 12px 15px; display: flex; align-items: center; 
+            cursor: pointer; transition: 0.2s;
+        }
+        .nav-link:hover, .nav-link.active { color: white; background: rgba(255,255,255,0.15); }
+        .nav-link i { font-size: 1.2rem; margin-right: 12px; }
+
+        .card-custom { border: none; border-radius: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); transition: 0.3s; }
+        .card-custom:hover { transform: translateY(-5px); box-shadow: 0 8px 24px rgba(0,0,0,0.1); }
+        
+        .btn-lab { background: linear-gradient(135deg, #003366, #0055aa); color: white; border: none; border-radius: 10px; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <button class="btn btn-primary d-md-none position-fixed bottom-0 end-0 m-3 z-3 shadow-lg rounded-circle" 
+            style="width: 60px; height: 60px;" onclick="toggleMenu()">
+        <i class="bi bi-list fs-3"></i>
+    </button>
+
+    <div id="authPanel" class="container">
+        <div class="auth-container">
+            <div class="text-center mb-4">
+                <div class="display-4 text-primary mb-2"><i class="bi bi-droplet-half"></i></div>
+                <h2 class="fw-bold">LabConnect IQ</h2>
+                <p class="text-muted small">Sistema de Gestión de Laboratorios</p>
+            </div>
+
+            <div id="loginSection">
+                <div class="mb-3"><input type="email" id="email" class="form-control py-3 shadow-sm" placeholder="Correo Institucional"></div>
+                <div class="mb-4"><input type="password" id="pass" class="form-control py-3 shadow-sm" placeholder="Contraseña"></div>
+                <button class="btn btn-lab w-100 py-3 fw-bold shadow" onclick="ejecutarLogin()">Entrar al Sistema</button>
+                <div class="text-center mt-4">
+                    <a href="#" class="text-decoration-none small" onclick="mostrarRegistro(true)">¿Nuevo usuario? Crea una cuenta</a>
+                </div>
+            </div>
+
+            <div id="registerSection" class="hidden">
+                <div class="row g-2 mb-3">
+                    <div class="col"><input type="text" id="regName" class="form-control shadow-sm" placeholder="Nombre"></div>
+                    <div class="col"><input type="text" id="regLast" class="form-control shadow-sm" placeholder="Apellido"></div>
+                </div>
+                <input type="email" id="regEmail" class="form-control mb-3 shadow-sm" placeholder="Correo">
+                <input type="password" id="regPass" class="form-control mb-3 shadow-sm" placeholder="Contraseña">
+                <select id="regRole" class="form-select mb-4 shadow-sm">
+                    <option value="alumno">Estudiante</option>
+                    <option value="supervisor">Docente / Admin</option>
+                </select>
+                <button class="btn btn-success w-100 py-3 fw-bold" onclick="ejecutarRegistro()">Registrarme</button>
+                <div class="text-center mt-3"><a href="#" class="small text-muted" onclick="mostrarRegistro(false)">Regresar</a></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="mainPanel" class="hidden">
+        <aside class="sidebar" id="sidebar">
+            <h4 class="fw-bold mb-4 px-2"><i class="bi bi-flask"></i> LabConnect</h4>
+            <div class="mb-4 p-3 rounded-4 bg-white bg-opacity-10 border border-white border-opacity-10">
+                <div id="userName" class="fw-bold">Usuario</div>
+                <div id="userRole" class="small text-info opacity-75">Rol</div>
+            </div>
+            <nav id="menuOptions" class="nav flex-column mb-auto"></nav>
+            <hr class="opacity-25">
+            <button class="btn btn-link nav-link text-danger border-0" onclick="cerrarSesion()">
+                <i class="bi bi-box-arrow-left"></i> Cerrar Sesión
+            </button>
+        </aside>
+
+        <main class="main-content">
+            <div id="sec-videos" class="sec-view">
+                <header class="mb-5">
+                    <h2 class="fw-bold">Videoteca Guía</h2>
+                    <p class="text-muted">Material de apoyo para prácticas presenciales</p>
+                </header>
+                <div class="row g-4">
+                    <div class="col-lg-6">
+                        <div class="card card-custom p-3 bg-white">
+                            <div class="ratio ratio-16x9 mb-3 overflow-hidden rounded-4 shadow-sm">
+                                <iframe src="https://www.youtube.com/embed/S_8V1jK2Gsc" allowfullscreen></iframe>
+                            </div>
+                            <h5 class="fw-bold px-2">Principios de Titulación Ácido-Base</h5>
+                        </div>
+                    </div>
+                    <div class="col-lg-6">
+                        <div class="card card-custom p-3 bg-white">
+                            <div class="ratio ratio-16x9 mb-3 overflow-hidden rounded-4 shadow-sm">
+                                <iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ" allowfullscreen></iframe>
+                            </div>
+                            <h5 class="fw-bold px-2">Seguridad en Manejo de Reactivos</h5>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="sec-solicitar" class="sec-view hidden">
+                <h2 class="fw-bold mb-4">Nueva Solicitud de Laboratorio</h2>
+                <div class="card card-custom p-4 bg-white shadow-sm border-0" style="max-width: 700px;">
+                    <form id="requestForm">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small">Nombre de la Práctica</label>
+                            <select id="solPractica" class="form-select form-select-lg">
+                                <option>Cristalización Selectiva</option>
+                                <option>Destilación Fraccionada</option>
+                                <option>Termodinámica de Gases</option>
+                            </select>
+                        </div>
+                        <div class="row mb-3">
+                            <div class="col-md-6"><label class="small fw-bold">Fecha</label><input type="date" id="solFecha" class="form-control"></div>
+                            <div class="col-md-6"><label class="small fw-bold">Hora</label><input type="time" id="solHora" class="form-control"></div>
+                        </div>
+                        <div class="mb-4">
+                            <label class="small fw-bold">Reactivos Necesarios</label>
+                            <textarea id="solMaterial" class="form-control" rows="4" placeholder="Ej: HCl 0.1M, Probeta 50ml..."></textarea>
+                        </div>
+                        <button type="button" class="btn btn-lab w-100 py-3 shadow" onclick="enviarSolicitudBaseDatos()">Enviar Solicitud</button>
+                    </form>
+                </div>
+            </div>
+
+            <div id="sec-admin" class="sec-view hidden">
+                <h2 class="fw-bold mb-4">Control de Solicitudes</h2>
+                <div class="table-responsive card card-custom p-0 overflow-hidden bg-white shadow-sm">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="bg-light">
+                            <tr class="small text-uppercase text-muted">
+                                <th class="p-4">Estudiante</th>
+                                <th>Práctica</th>
+                                <th>Horario</th>
+                                <th class="text-center">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="listaAdmin"></tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // --- CONFIGURACIÓN (REEMPLAZAR CON TUS DATOS) ---
+        const firebaseConfig = {
+            apiKey: "AQUI_TU_API_KEY",
+            authDomain: "TU_ID.firebaseapp.com",
+            projectId: "TU_ID",
+            storageBucket: "TU_ID.appspot.com",
+            messagingSenderId: "TU_NUMERO",
+            appId: "TU_APP_ID"
+        };
+        
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+
+        let userActual = null;
+
+        function toggleMenu() { document.getElementById('sidebar').classList.toggle('active'); }
+
+        function mostrarRegistro(ver) {
+            document.getElementById('loginSection').classList.toggle('hidden', ver);
+            document.getElementById('registerSection').classList.toggle('hidden', !ver);
+        }
+
+        async function ejecutarLogin() {
+            const email = document.getElementById('email').value;
+            const pass = document.getElementById('pass').value;
+            try {
+                const cred = await auth.signInWithEmailAndPassword(email, pass);
+                cargarDatosUsuario(cred.user.uid);
+            } catch (e) { Swal.fire('Error', 'Verifica tus datos', 'error'); }
+        }
+
+        async function ejecutarRegistro() {
+            const email = document.getElementById('regEmail').value;
+            const pass = document.getElementById('regPass').value;
+            try {
+                const cred = await auth.createUserWithEmailAndPassword(email, pass);
+                await db.collection("usuarios").doc(cred.user.uid).set({
+                    nombre: document.getElementById('regName').value + " " + document.getElementById('regLast').value,
+                    rol: document.getElementById('regRole').value,
+                    email: email
+                });
+                Swal.fire('¡Listo!', 'Cuenta creada', 'success');
+                cargarDatosUsuario(cred.user.uid);
+            } catch (e) { Swal.fire('Error', e.message, 'error'); }
+        }
+
+        async function cargarDatosUsuario(uid) {
+            const doc = await db.collection("usuarios").doc(uid).get();
+            userActual = doc.data();
+            document.getElementById('authPanel').classList.add('hidden');
+            document.getElementById('mainPanel').classList.remove('hidden');
+            document.getElementById('userName').innerText = userActual.nombre;
+            document.getElementById('userRole').innerText = userActual.rol;
+            configurarMenu();
+        }
+
+        function configurarMenu() {
+            const nav = document.getElementById('menuOptions');
+            nav.innerHTML = '';
+            if(userActual.rol === 'alumno') {
+                nav.innerHTML += `<a class="nav-link active" onclick="cambiarSeccion('sec-videos')"><i class="bi bi-camera-video"></i> Videoteca</a>`;
+                nav.innerHTML += `<a class="nav-link" onclick="cambiarSeccion('sec-solicitar')"><i class="bi bi-plus-circle"></i> Solicitar Laboratorio</a>`;
+                cambiarSeccion('sec-videos');
+            } else {
+                nav.innerHTML += `<a class="nav-link active" onclick="cambiarSeccion('sec-admin')"><i class="bi bi-clipboard-check"></i> Revisar Solicitudes</a>`;
+                cambiarSeccion('sec-admin');
+                escucharSolicitudes();
+            }
+        }
+
+        function cambiarSeccion(id) {
+            document.querySelectorAll('.sec-view').forEach(s => s.classList.add('hidden'));
+            document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+            document.getElementById(id).classList.remove('hidden');
+            if (window.innerWidth < 768) toggleMenu(); // Cierra el menú en móviles al cambiar
+        }
+
+        async function enviarSolicitudBaseDatos() {
+            const datos = {
+                estudiante: userActual.nombre,
+                practica: document.getElementById('solPractica').value,
+                fecha: document.getElementById('solFecha').value,
+                hora: document.getElementById('solHora').value,
+                materiales: document.getElementById('solMaterial').value,
+                estado: 'pendiente'
+            };
+            if(!datos.fecha || !datos.materiales) return Swal.fire('Atención', 'Completa todos los campos', 'warning');
+            
+            await db.collection("solicitudes").add(datos);
+            Swal.fire('¡Éxito!', 'Solicitud enviada a revisión', 'success');
+            document.getElementById('requestForm').reset();
+        }
+
+        function escucharSolicitudes() {
+            db.collection("solicitudes").where("estado", "==", "pendiente")
+            .onSnapshot(snap => {
+                const lista = document.getElementById('listaAdmin');
+                lista.innerHTML = '';
+                snap.forEach(doc => {
+                    const d = doc.data();
+                    lista.innerHTML += `
+                        <tr>
+                            <td class="p-4 fw-bold text-primary">${d.estudiante}</td>
+                            <td>${d.practica}</td>
+                            <td><span class="badge bg-light text-dark border">${d.fecha} | ${d.hora}</span></td>
+                            <td class="text-center">
+                                <button class="btn btn-sm btn-success rounded-3 px-3" onclick="resolver('${doc.id}', 'Aprobada')"><i class="bi bi-check-lg"></i></button>
+                                <button class="btn btn-sm btn-danger rounded-3 px-3" onclick="resolver('${doc.id}', 'Rechazada')"><i class="bi bi-x-lg"></i></button>
+                            </td>
+                        </tr>`;
+                });
+            });
+        }
+
+        async function resolver(id, est) {
+            await db.collection("solicitudes").doc(id).update({ estado: est });
+            Swal.fire('Actualizado', `Solicitud ${est}`, 'info');
+        }
+
+        function cerrarSesion() { auth.signOut().then(() => location.reload()); }
+    </script>
+</body>
+</html>
